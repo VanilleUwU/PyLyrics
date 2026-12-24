@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "pylyrics"
 version = "1.0.0"
 description = "Display synced lyrics in the terminal for the currently playing song"
+readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "dbus-python>=1.3",
