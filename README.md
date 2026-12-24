@@ -58,10 +58,7 @@ lyrics, media files, or licenses to third-party content.
 
 Not all players expose accurate positions or metadata, and lookup results may
 be unavailable or mismatched. A live session is not an offline mode; timed
-text lookup requires the external service. Player selection in pipe mode
-currently has a limitation: subsequent playback polling uses automatic player
-selection, so results may not follow the requested player when multiple
-players are active. Windows and macOS support is not established.
+text lookup requires the external service. Windows and macOS support is not established.
 
 ## Development
 

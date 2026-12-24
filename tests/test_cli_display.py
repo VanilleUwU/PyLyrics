@@ -1,0 +1,97 @@
+"""Offline CLI and rendering regression tests using synthetic markers only."""
+import contextlib
+import io
+import sys
+import types
+import unittest
+from unittest.mock import patch, call, Mock
+
+# Allow source-only tests on machines without the native D-Bus binding.
+try:
+    import dbus
+except ImportError:
+    dbus = types.ModuleType("dbus")
+    dbus.SessionBus = lambda: None
+    sys.modules["dbus"] = dbus
+
+from pylyrics import cli, display, media
+from pylyrics.lyrics import LyricLine
+
+
+BUS = "org.mpris.MediaPlayer2.fixture"
+LINES = [LyricLine(0, "marker A"), LyricLine(2, "marker B")]
+
+
+def now(position=0, title="fixture", playing=True):
+    return media.NowPlaying(title, "dummy", "", 4_000_000,
+                            int(position * 1_000_000), "Fixture", playing)
+
+
+class OfflineCliTests(unittest.TestCase):
+    def setUp(self):
+        for target in ("requests.sessions.Session.request", "socket.socket",
+                       "socket.create_connection", "pylyrics.media._get_bus"):
+            blocker = patch(target, side_effect=AssertionError("unexpected external access"))
+            blocker.start()
+            self.addCleanup(blocker.stop)
+
+    def test_help(self):
+        with patch.object(sys, "argv", ["pylyrics", "--help"]), contextlib.redirect_stdout(io.StringIO()) as out:
+            with self.assertRaises(SystemExit) as raised:
+                cli.main()
+        self.assertEqual(raised.exception.code, 0)
+        self.assertIn("--list-players", out.getvalue())
+
+    def test_list_players(self):
+        with patch.object(sys, "argv", ["pylyrics", "--list-players"]), patch.object(cli, "list_players", return_value=[BUS]), contextlib.redirect_stdout(io.StringIO()) as out:
+            cli.main()
+        self.assertIn(BUS, out.getvalue())
+
+    def test_media_discovery_and_selection_with_fake_bus(self):
+        bus = Mock()
+        bus.list_names.return_value = ["other.bus", BUS]
+        properties = Mock()
+        properties.Get.side_effect = lambda interface, key: {
+            "Metadata": {"xesam:title": "fixture", "xesam:artist": ["dummy"],
+                         "mpris:length": 4_000_000},
+            "PlaybackStatus": "Playing",
+            "Position": 2_000_000,
+        }[key]
+        with patch.object(media, "_get_bus", return_value=bus), patch.object(dbus, "Interface", return_value=properties, create=True):
+            self.assertEqual(media.list_players(), [BUS])
+            self.assertEqual(media.get_now_playing(BUS), now(position=2))
+            self.assertEqual(media.get_now_playing(), now(position=2))
+        bus.get_object.assert_called_with(BUS, media.MPRIS_PATH)
+
+    def test_cli_selected_player_pipe_reaches_display(self):
+        with patch.object(sys, "argv", ["pylyrics", "--player", BUS, "--pipe"]), patch.object(cli, "get_now_playing", side_effect=[now(), KeyboardInterrupt]) as poll, patch.object(cli, "fetch_lyrics", return_value=LINES), patch.object(cli, "display_pipe") as pipe:
+            with self.assertRaises(SystemExit) as raised:
+                cli.main()
+        self.assertEqual(raised.exception.code, 0)
+        self.assertEqual(poll.call_args_list, [call(BUS), call(BUS)])
+        pipe.assert_called_once_with(LINES, now(), BUS)
+
+    def test_pipe_selection_and_changed_lines(self):
+        with patch.object(display, "get_now_playing", side_effect=[now(), now(1), now(1, playing=False), now(2), now(title="next")]) as poll, patch.object(display.time, "sleep"), contextlib.redirect_stdout(io.StringIO()) as out:
+            display.display_pipe(LINES, now(), BUS)
+        self.assertEqual(out.getvalue(), "marker A\nmarker B\n")
+        self.assertEqual(poll.call_args_list, [call(BUS)] * 5)
+
+    def test_frame_and_diff(self):
+        self.assertEqual(display._find_active_line(LINES, 1.99), 0)
+        self.assertEqual(display._find_active_line(LINES, 2), 1)
+        frame = display._build_frame(LINES, 1, now(2), 80, 24)
+        self.assertEqual(len(frame), 24)
+        self.assertTrue(any("marker B" in row and display._BG_BLUE in row for row in frame))
+        self.assertIn("0:02 / 0:04", frame[0])
+        out = io.StringIO()
+        display._write_diff(out, [], frame)
+        self.assertIn(display._SYNC_START, out.getvalue())
+        out = io.StringIO()
+        display._write_diff(out, frame, frame)
+        self.assertEqual(out.getvalue(), "")
+
+    def test_no_player_status(self):
+        frame = display._build_status("No media player detected.", None, 80, 24)
+        self.assertEqual(len(frame), 24)
+        self.assertTrue(any("No media player detected." in row for row in frame))
