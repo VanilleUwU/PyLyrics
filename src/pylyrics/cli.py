@@ -63,7 +63,7 @@ def main() -> None:
                     duration_s=info.duration_s,
                 )
                 if lyrics:
-                    display_pipe(lyrics, info)
+                    display_pipe(lyrics, info, args.player)
                 else:
                     current = (info.title, info.artist)
                     while True:

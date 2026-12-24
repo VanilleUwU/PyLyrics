@@ -93,7 +93,9 @@ def _styled_line(text: str, dist: float) -> str:
 
 # ── Pipe mode ────────────────────────────────────────────────────────────────
 
-def display_pipe(lines: list[LyricLine], initial_info: NowPlaying) -> None:
+def display_pipe(
+    lines: list[LyricLine], initial_info: NowPlaying, player_bus: str | None = None
+) -> None:
     interrupted = False
 
     def _handler(sig, frame):
@@ -104,7 +106,7 @@ def display_pipe(lines: list[LyricLine], initial_info: NowPlaying) -> None:
     try:
         previous_idx = -1
         while not interrupted:
-            now = get_now_playing()
+            now = get_now_playing(player_bus)
             if now is None:
                 time.sleep(1)
                 continue
