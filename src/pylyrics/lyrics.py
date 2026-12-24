@@ -28,24 +28,20 @@ def parse_lrc(lrc_text: str) -> list[LyricLine]:
     """
     Parse an LRC string into a sorted list of LyricLine objects.
 
-    Supports the format ``[mm:ss.xx] text`` with optional hundredths.
+    Consecutive timestamp tags share one line of text.
     """
-    pattern = re.compile(r"\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]\s*(.*)")
+    pattern = re.compile(r"\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]")
     lines: list[LyricLine] = []
 
     for raw_line in lrc_text.splitlines():
-        m = pattern.match(raw_line.strip())
-        if not m:
-            continue
-        minutes = int(m.group(1))
-        seconds = int(m.group(2))
-        frac_str = m.group(3) or "0"
-        # Normalise fraction to milliseconds
-        frac_str = frac_str.ljust(3, "0")[:3]
-        frac = int(frac_str) / 1000
-        time_s = minutes * 60 + seconds + frac
-        text = m.group(4).strip()
-        lines.append(LyricLine(time_s=time_s, text=text))
+        content = raw_line.strip()
+        times = []
+        while match := pattern.match(content):
+            minutes, seconds, fraction = match.groups()
+            milliseconds = int((fraction or "").ljust(3, "0"))
+            times.append(int(minutes) * 60 + int(seconds) + milliseconds / 1000)
+            content = content[match.end():].lstrip()
+        lines.extend(LyricLine(time_s=t, text=content) for t in times)
 
     lines.sort(key=lambda l: l.time_s)
     return lines
