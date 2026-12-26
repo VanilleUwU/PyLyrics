@@ -96,34 +96,25 @@ def _styled_line(text: str, dist: float) -> str:
 def display_pipe(
     lines: list[LyricLine], initial_info: NowPlaying, player_bus: str | None = None
 ) -> None:
-    interrupted = False
+    previous_idx = -1
+    while True:
+        now = get_now_playing(player_bus)
+        if now is None:
+            time.sleep(1)
+            continue
+        if now.title != initial_info.title or now.artist != initial_info.artist:
+            return
+        if not now.is_playing:
+            time.sleep(0.3)
+            continue
+        active_idx = _find_active_line(lines, now.position_s)
+        if active_idx != previous_idx:
+            text = lines[active_idx].text
+            if text:
+                print(text, flush=True)
+            previous_idx = active_idx
+        time.sleep(0.05)
 
-    def _handler(sig, frame):
-        nonlocal interrupted
-        interrupted = True
-
-    old_handler = signal.signal(signal.SIGINT, _handler)
-    try:
-        previous_idx = -1
-        while not interrupted:
-            now = get_now_playing(player_bus)
-            if now is None:
-                time.sleep(1)
-                continue
-            if now.title != initial_info.title or now.artist != initial_info.artist:
-                return
-            if not now.is_playing:
-                time.sleep(0.3)
-                continue
-            active_idx = _find_active_line(lines, now.position_s)
-            if active_idx != previous_idx:
-                text = lines[active_idx].text
-                if text:
-                    print(text, flush=True)
-                previous_idx = active_idx
-            time.sleep(0.05)
-    finally:
-        signal.signal(signal.SIGINT, old_handler)
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
