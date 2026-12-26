@@ -1,6 +1,7 @@
 """Offline CLI and rendering regression tests using synthetic markers only."""
 import contextlib
 import io
+import signal
 import sys
 import types
 import unittest
@@ -70,6 +71,22 @@ class OfflineCliTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, 0)
         self.assertEqual(poll.call_args_list, [call(BUS), call(BUS)])
         pipe.assert_called_once_with(LINES, now(), BUS)
+
+    def test_sigint_stops_pipe_without_starting_another_track_lookup(self):
+        def interrupt(_delay):
+            signal.raise_signal(signal.SIGINT)
+
+        with patch.object(sys, "argv", ["pylyrics", "--pipe"]), \
+                patch.object(cli, "get_now_playing", side_effect=[now(), AssertionError("restarted after Ctrl+C")]), \
+                patch.object(cli, "fetch_lyrics", return_value=LINES) as fetch, \
+                patch.object(display, "get_now_playing", return_value=now()), \
+                patch.object(display.time, "sleep", side_effect=interrupt), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            with self.assertRaises(SystemExit) as raised:
+                cli.main()
+        self.assertEqual(raised.exception.code, 0)
+        self.assertEqual(out.getvalue(), "marker A\n")
+        fetch.assert_called_once()
 
     def test_pipe_selection_and_changed_lines(self):
         with patch.object(display, "get_now_playing", side_effect=[now(), now(1), now(1, playing=False), now(2), now(title="next")]) as poll, patch.object(display.time, "sleep"), contextlib.redirect_stdout(io.StringIO()) as out:
