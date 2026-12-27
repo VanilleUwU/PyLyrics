@@ -43,6 +43,20 @@ class OfflineCliTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, 0)
         self.assertIn("--list-players", out.getvalue())
 
+    def test_sigint_while_waiting_for_player(self):
+        def interrupt(_delay):
+            signal.raise_signal(signal.SIGINT)
+
+        with patch.object(sys, "argv", ["pylyrics"]), \
+                patch.object(cli, "get_now_playing", return_value=None), \
+                patch.object(cli.time, "sleep", side_effect=interrupt), \
+                patch.object(cli, "fetch_lyrics") as fetch, \
+                contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit) as raised:
+                cli.main()
+        self.assertEqual(raised.exception.code, 0)
+        fetch.assert_not_called()
+
     def test_list_players(self):
         with patch.object(sys, "argv", ["pylyrics", "--list-players"]), patch.object(cli, "list_players", return_value=[BUS]), contextlib.redirect_stdout(io.StringIO()) as out:
             cli.main()

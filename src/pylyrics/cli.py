@@ -76,21 +76,21 @@ def main() -> None:
         return
 
     # Default mode: wait for a player, then enter the live display
-    info = get_now_playing(args.player)
-    while info is None:
-        display_waiting()
-        time.sleep(2)
-        info = get_now_playing(args.player)
-
-    print(f"{_DIM}Fetching lyrics…{_RESET}")
-    lyrics = fetch_lyrics(
-        title=info.title,
-        artist=info.artist,
-        album=info.album,
-        duration_s=info.duration_s,
-    )
-
     try:
+        info = get_now_playing(args.player)
+        while info is None:
+            display_waiting()
+            time.sleep(2)
+            info = get_now_playing(args.player)
+
+        print(f"{_DIM}Fetching lyrics…{_RESET}")
+        lyrics = fetch_lyrics(
+            title=info.title,
+            artist=info.artist,
+            album=info.album,
+            duration_s=info.duration_s,
+        )
+
         display_lyrics(lyrics if lyrics else None, info, args.player)
     except KeyboardInterrupt:
         print(f"\n{_DIM}Bye!{_RESET}")
