@@ -108,6 +108,28 @@ class OfflineCliTests(unittest.TestCase):
         self.assertEqual(out.getvalue(), "marker A\nmarker B\n")
         self.assertEqual(poll.call_args_list, [call(BUS)] * 5)
 
+    def test_intro_has_no_active_cue(self):
+        cues = [LyricLine(2, "marker A"), LyricLine(5, "marker B")]
+        self.assertEqual(display._find_active_line([], 0), -1)
+        self.assertEqual(display._find_active_line(cues, 1.99), -1)
+        self.assertEqual(display._find_active_line(cues, 2), 0)
+        frame = display._build_frame(cues, -1, now(), 80, 24)
+        self.assertFalse(any(display._BG_BLUE in row for row in frame))
+
+    def test_pipe_waits_for_first_cue_after_seek_back(self):
+        cues = [LyricLine(2, "marker A"), LyricLine(5, "marker B")]
+        positions = [0, 1, 2, 4, 5, 0, 2]
+        frames = [now(pos) for pos in positions] + [now(title="next")]
+        output = io.StringIO()
+        snapshots = []
+        with patch.object(display, "get_now_playing", side_effect=frames), \
+                patch.object(display.time, "sleep", side_effect=lambda _: snapshots.append(output.getvalue())), \
+                contextlib.redirect_stdout(output):
+            display.display_pipe(cues, now(), BUS)
+        self.assertEqual(snapshots, ["", "", "marker A\n", "marker A\n",
+                                    "marker A\nmarker B\n", "marker A\nmarker B\n",
+                                    "marker A\nmarker B\nmarker A\n"])
+
     def test_frame_and_diff(self):
         self.assertEqual(display._find_active_line(LINES, 1.99), 0)
         self.assertEqual(display._find_active_line(LINES, 2), 1)

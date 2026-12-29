@@ -109,7 +109,7 @@ def display_pipe(
             continue
         active_idx = _find_active_line(lines, now.position_s)
         if active_idx != previous_idx:
-            text = lines[active_idx].text
+            text = lines[active_idx].text if active_idx >= 0 else ""
             if text:
                 print(text, flush=True)
             previous_idx = active_idx
@@ -125,7 +125,8 @@ def _format_time(seconds: float) -> str:
 
 
 def _find_active_line(lines: list[LyricLine], position_s: float) -> int:
-    lo, hi, result = 0, len(lines) - 1, 0
+    """Return the last due cue, or -1 during the introduction."""
+    lo, hi, result = 0, len(lines) - 1, -1
     while lo <= hi:
         mid = (lo + hi) // 2
         if lines[mid].time_s <= position_s:
