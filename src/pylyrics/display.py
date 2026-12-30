@@ -266,7 +266,7 @@ def display_lyrics(
 
     current_lines = lines
     current_info = initial_info
-    previous_idx = -1
+    previous_view: tuple[int, int, int] | None = None
     prev_frame: list[str] = []
 
     out = sys.stdout
@@ -294,6 +294,7 @@ def display_lyrics(
 
             # No player
             if now is None:
+                previous_view = None
                 frame = _build_status("No media player detected.", None, w, h)
                 _write_diff(out, prev_frame, frame, needs_redraw)
                 prev_frame = frame
@@ -303,7 +304,7 @@ def display_lyrics(
             # Song changed
             if now.title != current_info.title or now.artist != current_info.artist:
                 current_info = now
-                previous_idx = -1
+                previous_view = None
                 prev_frame = []
 
                 frame = _build_status("Fetching lyrics…", now, w, h)
@@ -329,13 +330,16 @@ def display_lyrics(
 
             active_idx = _find_active_line(current_lines, now.position_s)
 
-            if active_idx != previous_idx or needs_redraw:
+            # A cue can span many seconds. Refresh the header as its clock moves,
+            # and restore the frame if a temporarily missing player returns.
+            view = (active_idx, int(now.position_s), int(now.duration_s))
+            if view != previous_view or needs_redraw:
                 frame = _build_frame(current_lines, active_idx, now, w, h)
                 _write_diff(out, prev_frame, frame, needs_redraw)
                 prev_frame = frame
                 needs_redraw = False
 
-            previous_idx = active_idx
+            previous_view = view
 
     finally:
         out.write(_SHOW_CURSOR)
