@@ -130,6 +130,33 @@ class OfflineCliTests(unittest.TestCase):
                                     "marker A\nmarker B\n", "marker A\nmarker B\n",
                                     "marker A\nmarker B\nmarker A\n"])
 
+    def test_interactive_clock_advances_and_restores_same_cue_after_reconnect(self):
+        # Exercise the actual interactive loop without a terminal, media bus or HTTP.
+        output = io.StringIO()
+        updates = []
+
+        def playback():
+            for sample in [now(), now(.5), now(1), None, now(1)]:
+                start = output.tell()
+                yield sample
+                updates.append(output.getvalue()[start:])
+            raise KeyboardInterrupt
+
+        with patch.object(display, "get_now_playing", side_effect=playback()), \
+                patch.object(display.time, "sleep"), \
+                patch.object(display, "_term_size", return_value=(80, 24)), \
+                patch.object(display.sys, "stdin", Mock(fileno=lambda: 0)), \
+                patch.object(display.termios, "tcgetattr", side_effect=display.termios.error()), \
+                contextlib.redirect_stdout(output):
+            with self.assertRaises(KeyboardInterrupt):
+                display.display_lyrics(LINES, now(), BUS)
+        self.assertIn("0:00 / 0:04", updates[0])
+        self.assertEqual(updates[1], "")  # same second, no redundant output
+        self.assertIn("0:01 / 0:04", updates[2])
+        self.assertNotIn("marker A", updates[2])  # only the header changed
+        self.assertIn("No media player detected.", updates[3])
+        self.assertIn("marker A", updates[4])
+
     def test_frame_and_diff(self):
         self.assertEqual(display._find_active_line(LINES, 1.99), 0)
         self.assertEqual(display._find_active_line(LINES, 2), 1)
